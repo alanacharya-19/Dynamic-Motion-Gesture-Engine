@@ -1,18 +1,24 @@
 {
   "expo": {
-    "name": "Project1",
-    "slug": "Project1",
+    "name": "TOUCHLESS",
+    "slug": "touchless",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "project1",
-    "userInterfaceStyle": "automatic",
+    "scheme": "touchless",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "TOUCHLESS uses the front camera to detect hand landmarks on your device. Camera frames never leave your phone."
+      }
     },
     "android": {
+      "package": "com.alanacharya.touchless",
+      "permissions": ["android.permission.CAMERA"],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#05050A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -25,10 +31,21 @@
     },
     "plugins": [
       "expo-router",
+      "expo-dev-client",
+      "react-native-vision-camera",
+      [
+        "expo-vision-camera-v4-mediapipe",
+        {
+          "numHands": 1,
+          "minDetectionConfidence": 0.5,
+          "minPresenceConfidence": 0.5,
+          "minTrackingConfidence": 0.5
+        }
+      ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#05050A",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
