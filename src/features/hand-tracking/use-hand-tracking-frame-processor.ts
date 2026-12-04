@@ -51,35 +51,29 @@ export function useHandTrackingFrameProcessor() {
       }
 
       // Compute FPS/latency inside the worklet to avoid JS-thread pressure.
-      // @ts-expect-error - worklet globals persist across frames
       const now = Date.now() as number;
-      // @ts-expect-error - worklet globals persist across frames
-      const last = (globalThis.__touchlessLastTs as number | undefined) ?? 0;
-      // @ts-expect-error - worklet globals persist across frames
-      const frames = ((globalThis.__touchlessFrames as number | undefined) ?? 0) + 1;
-      // @ts-expect-error - worklet globals persist across frames
-      globalThis.__touchlessLastTs = now;
-      // @ts-expect-error - worklet globals persist across frames
-      globalThis.__touchlessFrames = frames;
+      const g = globalThis as unknown as {
+        __touchlessLastTs?: number;
+        __touchlessFrames?: number;
+        __touchlessFpsStart?: number;
+        __touchlessFpsFrames?: number;
+        __touchlessLastFps?: number;
+      };
+      const last = g.__touchlessLastTs ?? 0;
+      g.__touchlessFrames = (g.__touchlessFrames ?? 0) + 1;
+      g.__touchlessLastTs = now;
       const latencyMs = last > 0 ? now - last : 0;
-      // @ts-expect-error - worklet globals persist across frames
-      const fpsWindowStart = (globalThis.__touchlessFpsStart as number | undefined) ?? now;
-      // @ts-expect-error - worklet globals persist across frames
-      const fpsFrames = ((globalThis.__touchlessFpsFrames as number | undefined) ?? 0) + 1;
-      // @ts-expect-error - worklet globals persist across frames
-      globalThis.__touchlessFpsFrames = fpsFrames;
+      const fpsWindowStart = g.__touchlessFpsStart ?? now;
+      const fpsFrames = (g.__touchlessFpsFrames ?? 0) + 1;
+      g.__touchlessFpsFrames = fpsFrames;
       let fps = 0;
       if (now - fpsWindowStart >= 1000) {
         fps = Math.round((fpsFrames * 1000) / (now - fpsWindowStart));
-        // @ts-expect-error - worklet globals persist across frames
-        globalThis.__touchlessFpsStart = now;
-        // @ts-expect-error - worklet globals persist across frames
-        globalThis.__touchlessFpsFrames = 0;
-        // @ts-expect-error - worklet globals persist across frames
-        globalThis.__touchlessLastFps = fps;
+        g.__touchlessFpsStart = now;
+        g.__touchlessFpsFrames = 0;
+        g.__touchlessLastFps = fps;
       } else {
-        // @ts-expect-error - worklet globals persist across frames
-        fps = (globalThis.__touchlessLastFps as number | undefined) ?? 0;
+        fps = g.__touchlessLastFps ?? 0;
       }
 
       try {

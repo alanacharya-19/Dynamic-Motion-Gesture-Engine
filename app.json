@@ -34,7 +34,7 @@
       "expo-dev-client",
       "react-native-vision-camera",
       [
-        "expo-vision-camera-v4-mediapipe",
+        "./plugins/with-hand-landmarker.js",
         {
           "numHands": 1,
           "minDetectionConfidence": 0.5,

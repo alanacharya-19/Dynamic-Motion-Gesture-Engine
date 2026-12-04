@@ -12,7 +12,7 @@ export const COLORS = {
   warning: '#FBBF24',
 } as const;
 
-export const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
+export const HAND_CONNECTIONS: readonly (readonly [number, number])[] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
   [5, 9], [9, 10], [10, 11], [11, 12],
