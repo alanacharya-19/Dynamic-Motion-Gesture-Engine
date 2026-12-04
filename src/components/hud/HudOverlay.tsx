@@ -1,0 +1,194 @@
+import { StyleSheet, Text, View } from 'react-native';
+
+import { COLORS } from '@/constants/theme';
+import { useTouchlessStore } from '@/stores/touchless-store';
+import { formatFps } from '@/utils/math';
+
+type Props = {
+  cameraActive: boolean;
+  hasPermission: boolean;
+  supportReason: string | null;
+};
+
+function Pill({ label, tone = 'default' }: { label: string; tone?: 'default' | 'ok' | 'warn' | 'danger' }) {
+  const toneStyle =
+    tone === 'ok'
+      ? styles.pillOk
+      : tone === 'warn'
+        ? styles.pillWarn
+        : tone === 'danger'
+          ? styles.pillDanger
+          : null;
+  return (
+    <View style={[styles.pill, toneStyle]}>
+      <Text style={styles.pillText}>{label}</Text>
+    </View>
+  );
+}
+
+export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props) {
+  const hand = useTouchlessStore((s) => s.hand);
+  const telemetry = useTouchlessStore((s) => s.telemetry);
+  const isProcessing = useTouchlessStore((s) => s.isProcessing);
+
+  const trackingStatus = supportReason
+    ? 'Unsupported'
+    : hand
+      ? 'Tracking'
+      : 'Searching';
+
+  const trackingTone = supportReason ? 'warn' : hand ? 'ok' : 'default';
+  const cameraTone = !hasPermission ? 'danger' : cameraActive ? 'ok' : 'warn';
+
+  return (
+    <View style={styles.container} pointerEvents="none">
+      <View style={styles.topRow}>
+        <View style={styles.brandCard}>
+          <Text style={styles.brandKicker}>TOUCHLESS / DAY 1</Text>
+          <Text style={styles.brandTitle}>Hand Landmark Foundation</Text>
+        </View>
+        <View style={styles.fpsCard}>
+          <Text style={styles.fpsValue}>{formatFps(telemetry.detectionFps)}</Text>
+          <Text style={styles.fpsLabel}>FPS</Text>
+        </View>
+      </View>
+
+      <View style={styles.bottomCard}>
+        <View style={styles.statusRow}>
+          <Pill label={`Camera ${cameraActive ? 'On' : 'Off'}`} tone={cameraTone} />
+          <Pill label={`Hand ${trackingStatus}`} tone={trackingTone} />
+          <Pill label={isProcessing ? 'Processing' : 'Idle'} tone={isProcessing ? 'ok' : 'default'} />
+        </View>
+        <View style={styles.metaRow}>
+          <Text style={styles.metaText}>
+            {hand ? `${hand.handedness} hand · ${(hand.handednessScore * 100).toFixed(0)}%` : '21 landmarks · local-only'}
+          </Text>
+          <Text style={styles.metaText}>
+            {telemetry.latencyMs > 0 ? `${telemetry.latencyMs}ms frame` : 'no frame yet'}
+            {telemetry.delegate ? ` · ${telemetry.delegate}` : ''}
+          </Text>
+        </View>
+        {supportReason ? <Text style={styles.warningText}>{supportReason}</Text> : null}
+        {telemetry.lastError ? <Text style={styles.errorText}>{telemetry.lastError}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 130,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  brandCard: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    maxWidth: 260,
+  },
+  brandKicker: {
+    color: COLORS.cyan,
+    fontSize: 11,
+    letterSpacing: 1.6,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  brandTitle: {
+    color: COLORS.text,
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  fpsCard: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 16,
+    alignItems: 'center',
+    minWidth: 72,
+  },
+  fpsValue: {
+    color: COLORS.violet,
+    fontSize: 26,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  fpsLabel: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    fontWeight: '600',
+  },
+  bottomCard: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderRadius: 18,
+    gap: 10,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  pillOk: {
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    borderColor: 'rgba(52, 211, 153, 0.35)',
+  },
+  pillWarn: {
+    backgroundColor: 'rgba(251, 191, 36, 0.10)',
+    borderColor: 'rgba(251, 191, 36, 0.35)',
+  },
+  pillDanger: {
+    backgroundColor: 'rgba(251, 113, 133, 0.10)',
+    borderColor: 'rgba(251, 113, 133, 0.35)',
+  },
+  pillText: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  metaText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    flexShrink: 1,
+  },
+  warningText: {
+    color: COLORS.warning,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  errorText: {
+    color: COLORS.danger,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+});
