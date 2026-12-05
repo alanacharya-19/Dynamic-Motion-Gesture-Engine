@@ -22,6 +22,6 @@ export function getHandTrackingSupport(): HandTrackingSupport {
 
   return {
     supported: false,
-    reason: 'Hand tracking is only supported on Android devices in this Day 1 build.',
+    reason: 'Hand tracking is only supported on Android devices in this Day 2 build.',
   };
 }

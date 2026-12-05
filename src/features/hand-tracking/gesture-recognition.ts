@@ -107,16 +107,19 @@ export function recognizeGesture(
     handScale,
   );
 
-  const pinchRatio = distance(thumbTip, indexTip) / handScale;
-  if (pinchRatio < 0.38) {
-    const tightness = clamp(1 - pinchRatio / 0.38, 0, 1);
-    return { name: 'pinch', confidence: 0.6 + 0.4 * tightness };
-  }
-
   const fingers = [index, middle, ring, pinky];
   const extended = fingers.map((value) => value > MIN_POINT);
   const extendedCount = extended.filter(Boolean).length;
   const thumbExtended = thumb > MIN_POINT;
+
+  // Require a supporting posture so a closed fist (thumb resting near the
+  // curled index) is not mistaken for a pinch.
+  const pinchRatio = distance(thumbTip, indexTip) / handScale;
+  const supportsPinch = extended[1] || extended[2] || extended[3] || index > 0.2;
+  if (pinchRatio < 0.32 && supportsPinch) {
+    const tightness = clamp(1 - pinchRatio / 0.32, 0, 1);
+    return { name: 'pinch', confidence: 0.6 + 0.4 * tightness };
+  }
 
   if (extendedCount === 4 && thumbExtended) {
     return {

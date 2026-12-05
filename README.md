@@ -1,17 +1,20 @@
-# TOUCHLESS (Day 1) — Real-time Hand Tracking Foundation
+# TOUCHLESS (Day 2) — Gesture + Smoothing Layer
 
-Expo/React Native prototype that uses the **front camera + on-device MediaPipe Hand Landmarker** to detect one hand and render 21 landmarks over a live camera preview.
+Expo/React Native prototype that uses the **front camera + on-device MediaPipe Hand Landmarker** to detect one hand, smooth its 21 landmarks, recognize a small set of static gestures, and render everything over a live camera preview.
 
-## What this Day 1 build includes
+## What this Day 2 build includes
 
 - Expo development-build app (Expo SDK 58 / RN 0.88 / React 19)
 - Expo Router entry (`src/app`)
 - Front-camera preview with VisionCamera
 - Real frame processor pipeline (no mock landmarks)
 - MediaPipe hand landmark detection (21 points, normalized coordinates)
-- Skia overlay for landmark points + skeleton connections
-- Zustand store for hand/telemetry state
-- Premium dark HUD (camera/processing/tracking/FPS/latency/error)
+- **One Euro landmark smoothing** to remove jitter without adding visible lag
+- **Static gesture recognition**: open palm, fist, pinch, point, victory
+- **Temporal gesture stabilizer** so gestures only change after 3 consistent frames
+- **Gesture-tinted Skia overlay** (fingertips/connections change color per gesture)
+- Zustand store for hand/gesture/telemetry state
+- Premium dark HUD (camera/processing/tracking/gesture/FPS/latency/error)
 - Camera pause/resume + foreground/background handling
 - Local-only processing (no frame upload/network inference)
 
@@ -36,11 +39,11 @@ src/
     overlay/              # Skia hand skeleton overlay
   features/
     camera/               # camera screen + lifecycle/permissions
-    hand-tracking/        # frame processor + detection bridge
+    hand-tracking/        # frame processor, smoothing, gesture recognition, pipeline
   services/               # platform/support checks
   stores/                 # Zustand state
   types/                  # shared types
-  utils/                  # geometry/helpers
+  utils/                  # geometry/gesture labels/helpers
   constants/              # theme/connections
 assets/
   models/hand_landmarker.task
@@ -87,7 +90,7 @@ Then:
 npx expo start --dev-client
 ```
 
-> iOS note: this Day 1 dependency set does not include an iOS MediaPipe hand-landmarker frame processor. You will get camera UI/permissions, but landmark detection is intentionally disabled on iOS by the support guard.
+> iOS note: this Day 2 dependency set does not include an iOS MediaPipe hand-landmarker frame processor. You will get camera UI/permissions, but landmark detection is intentionally disabled on iOS by the support guard.
 
 ## Quality checks
 
@@ -105,24 +108,41 @@ npx expo-doctor
 4. Confirm:
    - camera preview is live,
    - "Hand Tracking/Searching" status changes,
-   - 21 landmark dots + skeleton lines follow your hand,
+   - 21 landmark dots + skeleton lines follow your hand smoothly,
+   - the **Gesture** pill updates and the overlay tint changes per gesture,
    - FPS/latency/status update in the HUD.
-5. Tap **Pause/Resume** to verify camera enable/disable.
-6. Background/foreground the app to verify camera session handling.
+5. Try each static gesture and verify it appears after a brief (~100ms) stabilization delay:
+   - **Open Palm** — all fingers + thumb extended
+   - **Fist** — all fingers curled, thumb folded
+   - **Pinch** — thumb and index tips close together
+   - **Point** — index only
+   - **Victory** — index + middle only
+6. Tap **Pause/Resume** to verify camera enable/disable.
+7. Background/foreground the app to verify camera session handling.
 
-## Known limitations (Day 1)
+## Gesture tuning
+
+Gesture thresholds live in `src/features/hand-tracking/gesture-recognition.ts`:
+- `MIN_POINT` (0.5) controls how extended a finger must be to count.
+- The pinch distance ratio (0.32 of hand size) and the `supportsPinch` guard prevent fists from reading as pinches.
+- `STABLE_FRAMES` (3) controls how long a gesture must persist before the HUD/overlay updates.
+
+Smoothing is tuned in `src/features/hand-tracking/landmark-smoother.ts` via the One Euro `minCutoff`/`beta` values. Raise `beta` for more responsiveness, lower `minCutoff` for less jitter.
+
+## Known limitations (Day 2)
 
 - Hand landmark detection is wired for **Android only** with the current plugin (`expo-vision-camera-v4-mediapipe`).
 - iOS has no real hand-landmark plugin in this dependency set (no simulated fallback).
 - Single-hand tracking only (`numHands: 1`).
-- No gesture classification yet (landmarks only).
+- Gestures are **static-pose heuristics only** — no swipe/dynamic gestures yet.
+- Gesture accuracy varies with camera angle, lighting, and how much of the hand is visible; thresholds may need per-device tuning.
 - Performance depends on device GPU/CPU; lower-end devices may run below 30 FPS.
 - Static checks were run in this environment; no physical-device runtime verification was performed here.
 
-## Day 2 candidates
+## Day 3 candidates
 
+- Add swipe / motion gestures using palm-center velocity over a time window
 - Add an iOS-native MediaPipe hand landmarker frame processor (or custom Expo module)
-- Add gesture recognizer (pinch/open palm/fist/swipe)
-- Add smoothing/temporal filtering for jitter
-- Add landmark confidence visualization and debug panel
-- Add FPS graph and perf tuning per device
+- Add a debug panel: per-finger extension scores, pinch ratio, confidence history
+- Add an FPS graph and adaptive smoothing/perf tuning per device
+- Support two hands (`numHands: 2`) and per-hand gesture state

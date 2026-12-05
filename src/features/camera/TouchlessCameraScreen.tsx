@@ -146,7 +146,7 @@ export function TouchlessCameraScreen() {
             <Text style={styles.footerLabel}>Front camera · on-device</Text>
             <Text style={styles.footerHint}>
               {trackingSupport.supported
-                ? 'Show one hand to the camera to see 21 landmarks.'
+                ? 'Show one hand for live landmarks + gesture recognition.'
                 : 'Android dev build required for live landmark detection.'}
             </Text>
             {cameraError ? <Text style={styles.errorText}>{cameraError}</Text> : null}
