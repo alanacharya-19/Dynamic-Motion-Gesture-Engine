@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { COLORS } from '@/constants/theme';
 import { useTouchlessStore } from '@/stores/touchless-store';
+import { formatGesture } from '@/utils/gesture';
 import { formatFps } from '@/utils/math';
 
 type Props = {
@@ -39,13 +40,16 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
 
   const trackingTone = supportReason ? 'warn' : hand ? 'ok' : 'default';
   const cameraTone = !hasPermission ? 'danger' : cameraActive ? 'ok' : 'warn';
+  const gestureName = hand?.gesture.name ?? 'unknown';
+  const gestureLabel = formatGesture(gestureName);
+  const gestureTone = gestureName === 'unknown' ? 'default' : 'ok';
 
   return (
     <View style={styles.container} pointerEvents="none">
       <View style={styles.topRow}>
         <View style={styles.brandCard}>
-          <Text style={styles.brandKicker}>TOUCHLESS / DAY 1</Text>
-          <Text style={styles.brandTitle}>Hand Landmark Foundation</Text>
+          <Text style={styles.brandKicker}>TOUCHLESS / DAY 2</Text>
+          <Text style={styles.brandTitle}>Gesture + Smoothing Layer</Text>
         </View>
         <View style={styles.fpsCard}>
           <Text style={styles.fpsValue}>{formatFps(telemetry.detectionFps)}</Text>
@@ -57,11 +61,14 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
         <View style={styles.statusRow}>
           <Pill label={`Camera ${cameraActive ? 'On' : 'Off'}`} tone={cameraTone} />
           <Pill label={`Hand ${trackingStatus}`} tone={trackingTone} />
+          <Pill label={`Gesture ${gestureLabel}`} tone={gestureTone} />
           <Pill label={isProcessing ? 'Processing' : 'Idle'} tone={isProcessing ? 'ok' : 'default'} />
         </View>
         <View style={styles.metaRow}>
           <Text style={styles.metaText}>
-            {hand ? `${hand.handedness} hand · ${(hand.handednessScore * 100).toFixed(0)}%` : '21 landmarks · local-only'}
+            {hand
+              ? `${hand.handedness} hand · ${gestureLabel} ${(hand.gesture.confidence * 100).toFixed(0)}% · smoothed`
+              : '21 landmarks · local-only'}
           </Text>
           <Text style={styles.metaText}>
             {telemetry.latencyMs > 0 ? `${telemetry.latencyMs}ms frame` : 'no frame yet'}

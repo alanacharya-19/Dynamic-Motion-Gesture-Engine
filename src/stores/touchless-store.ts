@@ -2,15 +2,15 @@ import { create } from 'zustand';
 
 import type {
   DetectionTelemetry,
-  HandFrame,
+  TrackedHand,
 } from '@/types/hand-tracking';
 
 interface TouchlessState {
-  hand: HandFrame | null;
+  hand: TrackedHand | null;
   telemetry: DetectionTelemetry;
   cameraEnabled: boolean;
   isProcessing: boolean;
-  setHand: (hand: HandFrame | null) => void;
+  setHand: (hand: TrackedHand | null) => void;
   setTelemetry: (telemetry: Partial<DetectionTelemetry>) => void;
   setCameraEnabled: (enabled: boolean) => void;
   setProcessing: (processing: boolean) => void;

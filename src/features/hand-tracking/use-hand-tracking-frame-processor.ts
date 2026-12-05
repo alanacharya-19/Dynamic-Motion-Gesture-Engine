@@ -1,6 +1,7 @@
 import { Worklets } from 'react-native-worklets-core';
 import { useFrameProcessor } from 'react-native-vision-camera';
 
+import { processHandFrame } from '@/features/hand-tracking/hand-tracking-pipeline';
 import { useTouchlessStore } from '@/stores/touchless-store';
 import type { HandFrame, Handedness, LandmarkPoint } from '@/types/hand-tracking';
 import { getHandTrackingSupport } from '@/services/hand-tracking-support';
@@ -31,7 +32,7 @@ export function useHandTrackingFrameProcessor() {
   const setProcessing = useTouchlessStore((s) => s.setProcessing);
 
   const publishHand = Worklets.createRunOnJS((frame: HandFrame | null) => {
-    setHand(frame);
+    setHand(processHandFrame(frame));
   });
   const publishError = Worklets.createRunOnJS((error: string | null) => {
     setTelemetry({ lastError: error });
