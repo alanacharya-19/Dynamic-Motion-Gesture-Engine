@@ -2,9 +2,9 @@ import { Worklets } from 'react-native-worklets-core';
 import { useFrameProcessor } from 'react-native-vision-camera';
 
 import { processHandFrame } from '@/features/hand-tracking/hand-tracking-pipeline';
+import { getHandTrackingSupport } from '@/services/hand-tracking-support';
 import { useTouchlessStore } from '@/stores/touchless-store';
 import type { HandFrame, Handedness, LandmarkPoint } from '@/types/hand-tracking';
-import { getHandTrackingSupport } from '@/services/hand-tracking-support';
 
 type NativeLandmark = { x: number; y: number; z: number };
 type NativeHandedness = { categoryName?: string; score?: number };
@@ -27,21 +27,24 @@ function normalizeLandmarks(raw: NativeLandmark[]): LandmarkPoint[] {
 }
 
 export function useHandTrackingFrameProcessor() {
-  const setHand = useTouchlessStore((s) => s.setHand);
-  const setTelemetry = useTouchlessStore((s) => s.setTelemetry);
-  const setProcessing = useTouchlessStore((s) => s.setProcessing);
+  const setHandDetection = useTouchlessStore((s) => s.setHandDetection);
+  const setPerformance = useTouchlessStore((s) => s.setPerformance);
+  const setError = useTouchlessStore((s) => s.setError);
+  const setProcessingStatus = useTouchlessStore((s) => s.setProcessingStatus);
 
   const publishHand = Worklets.createRunOnJS((frame: HandFrame | null) => {
-    setHand(processHandFrame(frame));
+    setHandDetection(processHandFrame(frame));
   });
   const publishError = Worklets.createRunOnJS((error: string | null) => {
-    setTelemetry({ lastError: error });
+    setError(error);
   });
-  const publishTelemetry = Worklets.createRunOnJS((payload: { fps: number; latencyMs: number; delegate: string | null }) => {
-    setTelemetry({ detectionFps: payload.fps, latencyMs: payload.latencyMs, delegate: payload.delegate });
-  });
+  const publishPerformance = Worklets.createRunOnJS(
+    (fps: number, latencyMs: number, delegate: string | null) => {
+      setPerformance(fps, latencyMs, delegate);
+    },
+  );
   const publishProcessing = Worklets.createRunOnJS((value: boolean) => {
-    setProcessing(value);
+    setProcessingStatus(value ? 'processing' : 'idle');
   });
 
   return useFrameProcessor(
@@ -86,13 +89,13 @@ export function useHandTrackingFrameProcessor() {
         if (!result) {
           publishHand(null);
           publishError('No result from hand detector');
-          publishTelemetry({ fps, latencyMs, delegate: null });
+          publishPerformance(fps, latencyMs, null);
           return;
         }
         if (result.error) {
           publishHand(null);
           publishError(result.error);
-          publishTelemetry({ fps, latencyMs, delegate: result.delegates?.HandLandmarker ?? null });
+          publishPerformance(fps, latencyMs, result.delegates?.HandLandmarker ?? null);
           return;
         }
 
@@ -100,7 +103,7 @@ export function useHandTrackingFrameProcessor() {
         if (!firstHand || firstHand.length !== 21) {
           publishHand(null);
           publishError(null);
-          publishTelemetry({ fps, latencyMs, delegate: result.delegates?.HandLandmarker ?? null });
+          publishPerformance(fps, latencyMs, result.delegates?.HandLandmarker ?? null);
           return;
         }
 
@@ -114,16 +117,16 @@ export function useHandTrackingFrameProcessor() {
 
         publishHand(payload);
         publishError(null);
-        publishTelemetry({ fps, latencyMs, delegate: result.delegates?.HandLandmarker ?? null });
+        publishPerformance(fps, latencyMs, result.delegates?.HandLandmarker ?? null);
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Unknown frame processor error';
         publishHand(null);
         publishError(message);
-        publishTelemetry({ fps, latencyMs, delegate: null });
+        publishPerformance(fps, latencyMs, null);
       } finally {
         publishProcessing(false);
       }
     },
-    [publishError, publishHand, publishProcessing, publishTelemetry],
+    [publishError, publishHand, publishPerformance, publishProcessing],
   );
 }

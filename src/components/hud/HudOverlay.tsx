@@ -2,8 +2,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { COLORS } from '@/constants/theme';
 import { useTouchlessStore } from '@/stores/touchless-store';
-import { formatGesture } from '@/utils/gesture';
-import { formatFps } from '@/utils/math';
+import { formatFps } from '@/utils/geometry';
+import { formatGesture } from '@/utils/gesture-labels';
 
 type Props = {
   cameraActive: boolean;
@@ -11,7 +11,9 @@ type Props = {
   supportReason: string | null;
 };
 
-function Pill({ label, tone = 'default' }: { label: string; tone?: 'default' | 'ok' | 'warn' | 'danger' }) {
+type Tone = 'default' | 'ok' | 'warn' | 'danger';
+
+function Pill({ label, tone = 'default' }: { label: string; tone?: Tone }) {
   const toneStyle =
     tone === 'ok'
       ? styles.pillOk
@@ -28,21 +30,43 @@ function Pill({ label, tone = 'default' }: { label: string; tone?: 'default' | '
 }
 
 export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props) {
-  const hand = useTouchlessStore((s) => s.hand);
-  const telemetry = useTouchlessStore((s) => s.telemetry);
-  const isProcessing = useTouchlessStore((s) => s.isProcessing);
+  const handDetected = useTouchlessStore((s) => s.handDetected);
+  const handedness = useTouchlessStore((s) => s.handedness);
+  const currentGesture = useTouchlessStore((s) => s.currentGesture);
+  const processingStatus = useTouchlessStore((s) => s.processingStatus);
+  const platformSupport = useTouchlessStore((s) => s.platformSupport);
+  const fps = useTouchlessStore((s) => s.fps);
+  const latency = useTouchlessStore((s) => s.latency);
+  const delegate = useTouchlessStore((s) => s.delegate);
+  const error = useTouchlessStore((s) => s.error);
 
-  const trackingStatus = supportReason
-    ? 'Unsupported'
-    : hand
-      ? 'Tracking'
-      : 'Searching';
+  const supported = platformSupport === 'supported';
 
-  const trackingTone = supportReason ? 'warn' : hand ? 'ok' : 'default';
-  const cameraTone = !hasPermission ? 'danger' : cameraActive ? 'ok' : 'warn';
-  const gestureName = hand?.gesture.name ?? 'unknown';
-  const gestureLabel = formatGesture(gestureName);
-  const gestureTone = gestureName === 'unknown' ? 'default' : 'ok';
+  const cameraLabel = !hasPermission ? 'No Access' : cameraActive ? 'On' : 'Off';
+  const cameraTone: Tone = !hasPermission ? 'danger' : cameraActive ? 'ok' : 'warn';
+
+  const trackingStatus = supported ? (handDetected ? 'Tracking' : 'Searching') : 'Unsupported';
+  const trackingTone: Tone = !supported ? 'warn' : handDetected ? 'ok' : 'default';
+
+  const gestureLabel = formatGesture(currentGesture.name);
+  const gestureTone: Tone = currentGesture.name === 'unknown' ? 'default' : 'ok';
+
+  const processorLabel =
+    processingStatus === 'processing'
+      ? 'Processing'
+      : processingStatus === 'unsupported'
+        ? 'Off'
+        : processingStatus === 'error'
+          ? 'Error'
+          : 'Idle';
+  const processorTone: Tone =
+    processingStatus === 'error'
+      ? 'danger'
+      : processingStatus === 'unsupported'
+        ? 'warn'
+        : processingStatus === 'processing'
+          ? 'ok'
+          : 'default';
 
   return (
     <View style={styles.container} pointerEvents="none">
@@ -52,31 +76,33 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
           <Text style={styles.brandTitle}>Gesture + Smoothing Layer</Text>
         </View>
         <View style={styles.fpsCard}>
-          <Text style={styles.fpsValue}>{formatFps(telemetry.detectionFps)}</Text>
+          <Text style={styles.fpsValue}>{formatFps(fps)}</Text>
           <Text style={styles.fpsLabel}>FPS</Text>
         </View>
       </View>
 
       <View style={styles.bottomCard}>
         <View style={styles.statusRow}>
-          <Pill label={`Camera ${cameraActive ? 'On' : 'Off'}`} tone={cameraTone} />
+          <Pill label={`Camera ${cameraLabel}`} tone={cameraTone} />
+          <Pill label={`MediaPipe ${supported ? 'Ready' : 'Off'}`} tone={supported ? 'ok' : 'warn'} />
           <Pill label={`Hand ${trackingStatus}`} tone={trackingTone} />
+          <Pill label={`Hands ${handDetected ? 1 : 0}`} tone={handDetected ? 'ok' : 'default'} />
           <Pill label={`Gesture ${gestureLabel}`} tone={gestureTone} />
-          <Pill label={isProcessing ? 'Processing' : 'Idle'} tone={isProcessing ? 'ok' : 'default'} />
+          <Pill label={`Processor ${processorLabel}`} tone={processorTone} />
         </View>
         <View style={styles.metaRow}>
           <Text style={styles.metaText}>
-            {hand
-              ? `${hand.handedness} hand · ${gestureLabel} ${(hand.gesture.confidence * 100).toFixed(0)}% · smoothed`
+            {handDetected
+              ? `${handedness} hand · ${gestureLabel} ${(currentGesture.confidence * 100).toFixed(0)}% · smoothed`
               : '21 landmarks · local-only'}
           </Text>
           <Text style={styles.metaText}>
-            {telemetry.latencyMs > 0 ? `${telemetry.latencyMs}ms frame` : 'no frame yet'}
-            {telemetry.delegate ? ` · ${telemetry.delegate}` : ''}
+            {latency > 0 ? `${latency}ms frame` : 'no frame yet'}
+            {delegate ? ` · ${delegate}` : ''}
           </Text>
         </View>
         {supportReason ? <Text style={styles.warningText}>{supportReason}</Text> : null}
-        {telemetry.lastError ? <Text style={styles.errorText}>{telemetry.lastError}</Text> : null}
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
       </View>
     </View>
   );

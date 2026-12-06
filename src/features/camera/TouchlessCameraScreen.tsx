@@ -18,7 +18,7 @@ import {
 import { HudOverlay } from '@/components/hud/HudOverlay';
 import { HandOverlay } from '@/components/overlay/HandOverlay';
 import { COLORS } from '@/constants/theme';
-import { useHandTrackingFrameProcessor } from '@/features/hand-tracking/use-hand-tracking-frame-processor';
+import { useHandTrackingFrameProcessor } from '@/features/hand-tracking/frame-processor';
 import { getHandTrackingSupport } from '@/services/hand-tracking-support';
 import { useTouchlessStore } from '@/stores/touchless-store';
 
@@ -33,20 +33,29 @@ export function TouchlessCameraScreen() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const cameraEnabled = useTouchlessStore((s) => s.cameraEnabled);
   const setCameraEnabled = useTouchlessStore((s) => s.setCameraEnabled);
-  const setTelemetry = useTouchlessStore((s) => s.setTelemetry);
-  const setHand = useTouchlessStore((s) => s.setHand);
+  const setCameraStatus = useTouchlessStore((s) => s.setCameraStatus);
+  const setProcessingStatus = useTouchlessStore((s) => s.setProcessingStatus);
+  const setPlatformSupport = useTouchlessStore((s) => s.setPlatformSupport);
+  const setHandDetection = useTouchlessStore((s) => s.setHandDetection);
 
   const frameProcessor = useHandTrackingFrameProcessor();
+
+  const isCameraActive = Boolean(hasPermission && cameraEnabled && appActive && device);
+
+  const onLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setLayout({ width, height });
+  }, []);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       setAppActive(state === 'active');
       if (state !== 'active') {
-        setHand(null);
+        setHandDetection(null);
       }
     });
     return () => sub.remove();
-  }, [setHand]);
+  }, [setHandDetection]);
 
   useEffect(() => {
     if (!hasPermission) {
@@ -55,24 +64,40 @@ export function TouchlessCameraScreen() {
   }, [hasPermission, requestPermission]);
 
   useEffect(() => {
-    if (trackingSupport.reason) {
-      setTelemetry({ lastError: null });
+    setPlatformSupport(
+      trackingSupport.supported ? 'supported' : 'unsupported',
+      trackingSupport.reason,
+    );
+    if (!trackingSupport.supported) {
+      setProcessingStatus('unsupported');
     }
-  }, [setTelemetry]);
+  }, [setPlatformSupport, setProcessingStatus]);
 
-  const onLayout = useCallback((event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setLayout({ width, height });
-  }, []);
+  useEffect(() => {
+    if (!hasPermission) {
+      setCameraStatus('denied');
+    } else if (!device) {
+      setCameraStatus('unavailable');
+    } else if (isCameraActive) {
+      setCameraStatus('active');
+    } else {
+      setCameraStatus('paused');
+    }
+  }, [device, hasPermission, isCameraActive, setCameraStatus]);
 
-  const isCameraActive = Boolean(hasPermission && cameraEnabled && appActive && device);
+  useEffect(
+    () => () => {
+      setHandDetection(null);
+    },
+    [setHandDetection],
+  );
 
   const toggleCamera = useCallback(() => {
     setCameraEnabled(!cameraEnabled);
     if (cameraEnabled) {
-      setHand(null);
+      setHandDetection(null);
     }
-  }, [cameraEnabled, setCameraEnabled, setHand]);
+  }, [cameraEnabled, setCameraEnabled, setHandDetection]);
 
   if (!hasPermission) {
     return (
