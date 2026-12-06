@@ -1,7 +1,6 @@
-import { clamp } from '@/utils/math';
+import { LANDMARK_COUNT } from '@/constants/theme';
+import { clamp } from '@/utils/geometry';
 import type { LandmarkPoint } from '@/types/hand-tracking';
-
-const LANDMARK_COUNT = 21;
 
 class LowPassFilter {
   private initialized = false;

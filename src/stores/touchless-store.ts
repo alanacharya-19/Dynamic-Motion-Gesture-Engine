@@ -1,44 +1,94 @@
 import { create } from 'zustand';
 
 import type {
-  DetectionTelemetry,
+  GestureResult,
+  HandLandmarks,
+  Handedness,
   TrackedHand,
 } from '@/types/hand-tracking';
 
+export type CameraStatus = 'initializing' | 'active' | 'paused' | 'unavailable' | 'denied';
+export type ProcessingStatus = 'idle' | 'processing' | 'unsupported' | 'error';
+export type PlatformSupport = 'supported' | 'unsupported';
+
+const UNKNOWN_GESTURE: GestureResult = { name: 'unknown', confidence: 0 };
+const EMPTY_LANDMARKS: HandLandmarks = [];
+
 interface TouchlessState {
-  hand: TrackedHand | null;
-  telemetry: DetectionTelemetry;
+  // Camera
   cameraEnabled: boolean;
-  isProcessing: boolean;
-  setHand: (hand: TrackedHand | null) => void;
-  setTelemetry: (telemetry: Partial<DetectionTelemetry>) => void;
+  cameraStatus: CameraStatus;
+
+  // Processing / platform
+  processingStatus: ProcessingStatus;
+  platformSupport: PlatformSupport;
+  platformReason: string | null;
+
+  // Hand tracking
+  handDetected: boolean;
+  landmarks: HandLandmarks;
+  currentGesture: GestureResult;
+  handedness: Handedness;
+
+  // Performance
+  fps: number;
+  latency: number;
+  delegate: string | null;
+
+  // Errors
+  error: string | null;
+
+  // Actions
   setCameraEnabled: (enabled: boolean) => void;
-  setProcessing: (processing: boolean) => void;
+  setCameraStatus: (status: CameraStatus) => void;
+  setProcessingStatus: (status: ProcessingStatus) => void;
+  setPlatformSupport: (support: PlatformSupport, reason: string | null) => void;
+  setHandDetection: (hand: TrackedHand | null) => void;
+  setPerformance: (fps: number, latency: number, delegate: string | null) => void;
+  setError: (error: string | null) => void;
   reset: () => void;
 }
 
-const initialTelemetry: DetectionTelemetry = {
-  detectionFps: 0,
-  latencyMs: 0,
-  lastError: null,
-  delegate: null,
+const initialState = {
+  cameraEnabled: true,
+  cameraStatus: 'initializing' as CameraStatus,
+  processingStatus: 'idle' as ProcessingStatus,
+  platformSupport: 'supported' as PlatformSupport,
+  platformReason: null as string | null,
+  handDetected: false,
+  landmarks: EMPTY_LANDMARKS,
+  currentGesture: UNKNOWN_GESTURE,
+  handedness: 'Unknown' as Handedness,
+  fps: 0,
+  latency: 0,
+  delegate: null as string | null,
+  error: null as string | null,
 };
 
 export const useTouchlessStore = create<TouchlessState>((set) => ({
-  hand: null,
-  telemetry: initialTelemetry,
-  cameraEnabled: true,
-  isProcessing: false,
-  setHand: (hand) => set({ hand }),
-  setTelemetry: (telemetry) =>
-    set((state) => ({ telemetry: { ...state.telemetry, ...telemetry } })),
+  ...initialState,
   setCameraEnabled: (cameraEnabled) => set({ cameraEnabled }),
-  setProcessing: (isProcessing) => set({ isProcessing }),
-  reset: () =>
-    set({
-      hand: null,
-      telemetry: initialTelemetry,
-      cameraEnabled: true,
-      isProcessing: false,
-    }),
+  setCameraStatus: (cameraStatus) => set({ cameraStatus }),
+  setProcessingStatus: (processingStatus) => set({ processingStatus }),
+  setPlatformSupport: (platformSupport, platformReason) =>
+    set({ platformSupport, platformReason }),
+  setHandDetection: (hand) =>
+    set(
+      hand
+        ? {
+            handDetected: true,
+            landmarks: hand.landmarks,
+            currentGesture: hand.gesture,
+            handedness: hand.handedness,
+          }
+        : {
+            handDetected: false,
+            landmarks: EMPTY_LANDMARKS,
+            currentGesture: UNKNOWN_GESTURE,
+            handedness: 'Unknown',
+          },
+    ),
+  setPerformance: (fps, latency, delegate) => set({ fps, latency, delegate }),
+  setError: (error) => set({ error }),
+  reset: () => set(initialState),
 }));

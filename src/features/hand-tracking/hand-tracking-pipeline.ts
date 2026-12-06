@@ -1,4 +1,5 @@
-import { GestureStabilizer, recognizeGesture } from '@/features/hand-tracking/gesture-recognition';
+import { GestureStabilizer } from '@/features/hand-tracking/gesture-stabilizer';
+import { recognizeGesture } from '@/features/hand-tracking/gesture-recognition';
 import { LandmarkSmoother } from '@/features/hand-tracking/landmark-smoother';
 import type { Handedness, HandFrame, TrackedHand } from '@/types/hand-tracking';
 

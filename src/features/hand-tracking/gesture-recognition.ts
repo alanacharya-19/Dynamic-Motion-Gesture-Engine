@@ -1,9 +1,5 @@
-import { clamp } from '@/utils/math';
-import type {
-  GestureName,
-  GestureResult,
-  LandmarkPoint,
-} from '@/types/hand-tracking';
+import { clamp, distance } from '@/utils/geometry';
+import type { GestureResult, LandmarkPoint } from '@/types/hand-tracking';
 
 const WRIST = 0;
 const THUMB_MCP = 2;
@@ -19,13 +15,12 @@ const PINKY_MCP = 17;
 const PINKY_PIP = 18;
 const PINKY_TIP = 20;
 
+/** Finger counts as extended above this normalized strength. */
 const MIN_POINT = 0.5;
-
-function distance(a: LandmarkPoint, b: LandmarkPoint): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.hypot(dx, dy);
-}
+/** Pinch fires when thumb-to-index distance drops below this * hand scale. */
+const PINCH_RATIO = 0.32;
+/** Open palm additionally requires the fingers to be spread apart. */
+const MIN_PALM_SPREAD = 0.4;
 
 function fingerStrength(
   wrist: LandmarkPoint,
@@ -66,6 +61,7 @@ const UNKNOWN: GestureResult = { name: 'unknown', confidence: 0 };
 /**
  * Classifies a single frame of 21 MediaPipe hand landmarks into a static gesture.
  * Heuristic and dependency-free so it can run on the JS thread between frames.
+ * Thresholds are normalized against hand size, not raw screen pixels.
  */
 export function recognizeGesture(
   landmarks: LandmarkPoint[],
@@ -116,12 +112,14 @@ export function recognizeGesture(
   // curled index) is not mistaken for a pinch.
   const pinchRatio = distance(thumbTip, indexTip) / handScale;
   const supportsPinch = extended[1] || extended[2] || extended[3] || index > 0.2;
-  if (pinchRatio < 0.32 && supportsPinch) {
-    const tightness = clamp(1 - pinchRatio / 0.32, 0, 1);
+  if (pinchRatio < PINCH_RATIO && supportsPinch) {
+    const tightness = clamp(1 - pinchRatio / PINCH_RATIO, 0, 1);
     return { name: 'pinch', confidence: 0.6 + 0.4 * tightness };
   }
 
-  if (extendedCount === 4 && thumbExtended) {
+  // Open palm: all four fingers + thumb extended and fingers clearly spread.
+  const palmSpread = distance(landmarks[INDEX_TIP], landmarks[PINKY_TIP]) / handScale;
+  if (extendedCount === 4 && thumbExtended && palmSpread > MIN_PALM_SPREAD) {
     return {
       name: 'open_palm',
       confidence: confidenceFor([thumb, ...fingers], [true, true, true, true, true]),
@@ -150,37 +148,4 @@ export function recognizeGesture(
   }
 
   return UNKNOWN;
-}
-
-const STABLE_FRAMES = 3;
-
-/**
- * Debounces gesture output so brief classifier flicker never reaches the UI.
- * A new gesture must win `STABLE_FRAMES` consecutive frames before it is emitted.
- */
-export class GestureStabilizer {
-  private candidate: GestureName = 'unknown';
-  private candidateFrames = 0;
-  private current: GestureResult = UNKNOWN;
-
-  update(result: GestureResult): GestureResult {
-    if (result.name === this.candidate) {
-      this.candidateFrames += 1;
-    } else {
-      this.candidate = result.name;
-      this.candidateFrames = 1;
-    }
-
-    if (this.candidateFrames >= STABLE_FRAMES) {
-      this.current = result;
-    }
-
-    return this.current;
-  }
-
-  reset(): void {
-    this.candidate = 'unknown';
-    this.candidateFrames = 0;
-    this.current = UNKNOWN;
-  }
 }
