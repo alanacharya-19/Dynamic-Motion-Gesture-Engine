@@ -1,8 +1,10 @@
 import { Worklets } from 'react-native-worklets-core';
 import { useFrameProcessor } from 'react-native-vision-camera';
 
+import { gestureActionMapper } from '@/features/actions/gestureActionMapper';
 import { processHandFrame } from '@/features/hand-tracking/hand-tracking-pipeline';
 import { getHandTrackingSupport } from '@/services/hand-tracking-support';
+import { useMotionStore } from '@/stores/motion-store';
 import { useTouchlessStore } from '@/stores/touchless-store';
 import type { HandFrame, Handedness, LandmarkPoint } from '@/types/hand-tracking';
 
@@ -31,9 +33,16 @@ export function useHandTrackingFrameProcessor() {
   const setPerformance = useTouchlessStore((s) => s.setPerformance);
   const setError = useTouchlessStore((s) => s.setError);
   const setProcessingStatus = useTouchlessStore((s) => s.setProcessingStatus);
+  const ingestMotion = useMotionStore((s) => s.ingest);
 
   const publishHand = Worklets.createRunOnJS((frame: HandFrame | null) => {
-    setHandDetection(processHandFrame(frame));
+    const config = useMotionStore.getState().config;
+    const result = processHandFrame(frame, config);
+    setHandDetection(result.hand);
+    ingestMotion(result.motion);
+    for (const event of result.gestureEvents) {
+      gestureActionMapper.handle(event);
+    }
   });
   const publishError = Worklets.createRunOnJS((error: string | null) => {
     setError(error);
@@ -127,6 +136,6 @@ export function useHandTrackingFrameProcessor() {
         publishProcessing(false);
       }
     },
-    [publishError, publishHand, publishPerformance, publishProcessing],
+    [publishError, publishHand, publishPerformance, publishProcessing, ingestMotion],
   );
 }
