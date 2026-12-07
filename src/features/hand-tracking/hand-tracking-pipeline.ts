@@ -15,8 +15,11 @@ const smoother = new LandmarkSmoother();
 const stabilizer = new GestureStabilizer();
 const motionEngine = new MotionEngine();
 
-let lastHandedness: Handedness | null = null;
-let lastStaticGesture: GestureName = 'unknown';
+/**
+ * A static pose must be held still for this long before it can trigger an
+ * action. This keeps an open palm used during a swipe from toggling actions.
+ */
+const STATIC_ACTION_DWELL_MS = 450;
 
 /** Static poses that can resolve to an in-app action (mapper filters unmapped). */
 const ACTIONABLE_STATIC: ReadonlySet<GestureName> = new Set<GestureName>([
@@ -26,6 +29,11 @@ const ACTIONABLE_STATIC: ReadonlySet<GestureName> = new Set<GestureName>([
   'point',
   'victory',
 ]);
+
+let lastHandedness: Handedness | null = null;
+let lastStaticGesture: GestureName = 'unknown';
+let staticStillSince = 0;
+let staticDispatched = false;
 
 export interface FrameProcessingResult {
   hand: TrackedHand | null;
@@ -38,6 +46,8 @@ function resetTracking(timestamp: number): MotionUpdate {
   stabilizer.reset();
   lastHandedness = null;
   lastStaticGesture = 'unknown';
+  staticStillSince = 0;
+  staticDispatched = false;
   return motionEngine.reset(timestamp);
 }
 
@@ -67,22 +77,11 @@ export function processHandFrame(
   const landmarks = smoother.smooth(frame.landmarks, frame.timestamp);
   const gesture = stabilizer.update(recognizeGesture(landmarks));
   const hand: TrackedHand = { ...frame, landmarks, gesture };
+  const motion = motionEngine.update(landmarks, frame.timestamp, config);
 
   const gestureEvents: RecognizedGestureEvent[] = [];
 
-  if (gesture.name !== lastStaticGesture) {
-    if (ACTIONABLE_STATIC.has(gesture.name)) {
-      gestureEvents.push({
-        gesture: gesture.name,
-        kind: 'static',
-        confidence: gesture.confidence,
-        timestamp: frame.timestamp,
-      });
-    }
-    lastStaticGesture = gesture.name;
-  }
-
-  const motion = motionEngine.update(landmarks, frame.timestamp, config);
+  // Dynamic gestures are already stabilized + de-duplicated by the motion engine.
   if (motion.emittedGesture) {
     gestureEvents.push({
       gesture: motion.emittedGesture.name,
@@ -91,6 +90,37 @@ export function processHandFrame(
       timestamp: motion.emittedGesture.timestamp,
       direction: motion.emittedGesture.direction,
     });
+  }
+
+  // Static poses only fire once per held pose, after a deliberate still dwell.
+  if (gesture.name !== lastStaticGesture) {
+    lastStaticGesture = gesture.name;
+    staticStillSince = 0;
+    staticDispatched = false;
+  }
+
+  const staticActionGesture =
+    gesture.name !== 'unknown' && ACTIONABLE_STATIC.has(gesture.name)
+      ? gesture.name
+      : null;
+  const isStill = motion.snapshot.motionState !== 'moving';
+
+  if (staticActionGesture && isStill) {
+    if (staticStillSince === 0) staticStillSince = frame.timestamp;
+    if (
+      !staticDispatched &&
+      frame.timestamp - staticStillSince >= STATIC_ACTION_DWELL_MS
+    ) {
+      staticDispatched = true;
+      gestureEvents.push({
+        gesture: staticActionGesture,
+        kind: 'static',
+        confidence: gesture.confidence,
+        timestamp: frame.timestamp,
+      });
+    }
+  } else if (!isStill) {
+    staticStillSince = 0;
   }
 
   return { hand, motion, gestureEvents };

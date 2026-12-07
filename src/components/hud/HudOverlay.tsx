@@ -1,9 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { COLORS } from '@/constants/theme';
+import { ACTION_DEFINITIONS } from '@/features/actions/gestureActionMapper';
+import { useInteractionStore } from '@/stores/interaction-store';
+import { useMotionStore } from '@/stores/motion-store';
 import { useTouchlessStore } from '@/stores/touchless-store';
 import { formatFps } from '@/utils/geometry';
-import { formatGesture } from '@/utils/gesture-labels';
+import {
+  formatDirection,
+  formatDynamicGesture,
+  formatGesture,
+} from '@/utils/gesture-labels';
 
 type Props = {
   cameraActive: boolean;
@@ -11,7 +18,7 @@ type Props = {
   supportReason: string | null;
 };
 
-type Tone = 'default' | 'ok' | 'warn' | 'danger';
+type Tone = 'default' | 'ok' | 'warn' | 'danger' | 'info';
 
 function Pill({ label, tone = 'default' }: { label: string; tone?: Tone }) {
   const toneStyle =
@@ -21,7 +28,9 @@ function Pill({ label, tone = 'default' }: { label: string; tone?: Tone }) {
         ? styles.pillWarn
         : tone === 'danger'
           ? styles.pillDanger
-          : null;
+          : tone === 'info'
+            ? styles.pillInfo
+            : null;
   return (
     <View style={[styles.pill, toneStyle]}>
       <Text style={styles.pillText}>{label}</Text>
@@ -39,6 +48,18 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
   const latency = useTouchlessStore((s) => s.latency);
   const delegate = useTouchlessStore((s) => s.delegate);
   const error = useTouchlessStore((s) => s.error);
+
+  const snapshot = useMotionStore((s) => s.snapshot);
+  const lastDynamicGesture = useMotionStore((s) => s.lastDynamicGesture);
+  const cooldownRemainingMs = useMotionStore((s) => s.cooldownRemainingMs);
+  const isCoolingDown = useMotionStore((s) => s.isCoolingDown);
+
+  const lastAction = useInteractionStore((s) => s.lastAction);
+  const itemIndex = useInteractionStore((s) => s.itemIndex);
+  const itemCount = useInteractionStore((s) => s.itemCount);
+  const scrollOffset = useInteractionStore((s) => s.scrollOffset);
+  const hoverMode = useInteractionStore((s) => s.hoverMode);
+  const interactionPaused = useInteractionStore((s) => s.paused);
 
   const supported = platformSupport === 'supported';
 
@@ -68,12 +89,42 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
           ? 'ok'
           : 'default';
 
+  const motionStateLabel =
+    snapshot.motionState === 'moving'
+      ? 'Moving'
+      : snapshot.motionState === 'holding'
+        ? 'Holding'
+        : 'Idle';
+  const motionTone: Tone =
+    snapshot.motionState === 'moving'
+      ? 'info'
+      : snapshot.motionState === 'holding'
+        ? 'ok'
+        : 'default';
+
+  const cooldownLabel = isCoolingDown
+    ? `Cooling ${Math.ceil(cooldownRemainingMs)}ms`
+    : 'Ready';
+  const cooldownTone: Tone = isCoolingDown ? 'warn' : 'ok';
+
+  const lastDynamicLabel = formatDynamicGesture(lastDynamicGesture);
+  const lastDynamicTone: Tone = lastDynamicGesture === 'none' ? 'default' : 'info';
+
+  const lastActionLabel = lastAction ? ACTION_DEFINITIONS[lastAction].label : 'None';
+  const interactionTone: Tone = interactionPaused
+    ? 'warn'
+    : hoverMode
+      ? 'info'
+      : 'default';
+
+  const swipeProgressPercent = Math.round(snapshot.swipeProgress * 100);
+
   return (
     <View style={styles.container} pointerEvents="none">
       <View style={styles.topRow}>
         <View style={styles.brandCard}>
-          <Text style={styles.brandKicker}>TOUCHLESS / DAY 2</Text>
-          <Text style={styles.brandTitle}>Gesture + Smoothing Layer</Text>
+          <Text style={styles.brandKicker}>TOUCHLESS / DAY 3</Text>
+          <Text style={styles.brandTitle}>Motion Gesture Engine</Text>
         </View>
         <View style={styles.fpsCard}>
           <Text style={styles.fpsValue}>{formatFps(fps)}</Text>
@@ -86,14 +137,35 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
           <Pill label={`Camera ${cameraLabel}`} tone={cameraTone} />
           <Pill label={`MediaPipe ${supported ? 'Ready' : 'Off'}`} tone={supported ? 'ok' : 'warn'} />
           <Pill label={`Hand ${trackingStatus}`} tone={trackingTone} />
-          <Pill label={`Hands ${handDetected ? 1 : 0}`} tone={handDetected ? 'ok' : 'default'} />
           <Pill label={`Gesture ${gestureLabel}`} tone={gestureTone} />
           <Pill label={`Processor ${processorLabel}`} tone={processorTone} />
         </View>
+
+        <View style={styles.statusRow}>
+          <Pill label={`Motion ${motionStateLabel}`} tone={motionTone} />
+          <Pill label={`Dir ${formatDirection(snapshot.direction)}`} tone={snapshot.direction === 'none' ? 'default' : 'info'} />
+          <Pill label={`Last ${lastDynamicLabel}`} tone={lastDynamicTone} />
+          <Pill label={cooldownLabel} tone={cooldownTone} />
+        </View>
+
+        <View style={styles.progressBlock}>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${swipeProgressPercent}%` }]} />
+          </View>
+          <View style={styles.progressMeta}>
+            <Text style={styles.metaText}>
+              swipe {swipeProgressPercent}% · v {snapshot.speed.toFixed(2)}/s
+            </Text>
+            <Text style={styles.metaText}>
+              d {snapshot.distance.toFixed(2)} · {Math.round(snapshot.durationMs)}ms
+            </Text>
+          </View>
+        </View>
+
         <View style={styles.metaRow}>
           <Text style={styles.metaText}>
             {handDetected
-              ? `${handedness} hand · ${gestureLabel} ${(currentGesture.confidence * 100).toFixed(0)}% · smoothed`
+              ? `${handedness} · ${gestureLabel} ${(currentGesture.confidence * 100).toFixed(0)}% · ${formatDynamicGesture(snapshot.classification)}`
               : '21 landmarks · local-only'}
           </Text>
           <Text style={styles.metaText}>
@@ -101,6 +173,15 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
             {delegate ? ` · ${delegate}` : ''}
           </Text>
         </View>
+
+        <View style={[styles.actionRow, interactionTone === 'warn' ? styles.actionRowPaused : null]}>
+          <Text style={styles.actionText} numberOfLines={1}>
+            Action · {lastActionLabel} · Item {itemIndex + 1}/{itemCount} · Scroll {scrollOffset}
+            {hoverMode ? ' · Hover' : ''}
+            {interactionPaused ? ' · Paused' : ''}
+          </Text>
+        </View>
+
         {supportReason ? <Text style={styles.warningText}>{supportReason}</Text> : null}
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
       </View>
@@ -118,7 +199,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 18,
     paddingTop: 18,
-    paddingBottom: 130,
+    paddingBottom: 150,
   },
   topRow: {
     flexDirection: 'row',
@@ -203,10 +284,33 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(251, 113, 133, 0.10)',
     borderColor: 'rgba(251, 113, 133, 0.35)',
   },
+  pillInfo: {
+    backgroundColor: 'rgba(34, 211, 238, 0.10)',
+    borderColor: 'rgba(34, 211, 238, 0.35)',
+  },
   pillText: {
     color: COLORS.text,
     fontSize: 12,
     fontWeight: '600',
+  },
+  progressBlock: {
+    gap: 6,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: COLORS.cyan,
+  },
+  progressMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   metaRow: {
     flexDirection: 'row',
@@ -217,6 +321,21 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 12,
     flexShrink: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  actionRow: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.07)',
+    paddingTop: 8,
+  },
+  actionRowPaused: {
+    borderTopColor: 'rgba(251, 191, 36, 0.35)',
+  },
+  actionText: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   warningText: {
     color: COLORS.warning,

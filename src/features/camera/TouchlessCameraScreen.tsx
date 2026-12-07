@@ -16,10 +16,14 @@ import {
 } from 'react-native-vision-camera';
 
 import { HudOverlay } from '@/components/hud/HudOverlay';
+import { MotionDebugPanel } from '@/components/debug/MotionDebugPanel';
 import { HandOverlay } from '@/components/overlay/HandOverlay';
 import { COLORS } from '@/constants/theme';
+import { gestureActionMapper } from '@/features/actions/gestureActionMapper';
 import { useHandTrackingFrameProcessor } from '@/features/hand-tracking/frame-processor';
 import { getHandTrackingSupport } from '@/services/hand-tracking-support';
+import { useInteractionStore } from '@/stores/interaction-store';
+import { useMotionStore } from '@/stores/motion-store';
 import { useTouchlessStore } from '@/stores/touchless-store';
 
 const trackingSupport = getHandTrackingSupport();
@@ -52,10 +56,20 @@ export function TouchlessCameraScreen() {
       setAppActive(state === 'active');
       if (state !== 'active') {
         setHandDetection(null);
+        useMotionStore.getState().reset();
+        gestureActionMapper.reset();
       }
     });
     return () => sub.remove();
   }, [setHandDetection]);
+
+  // Route recognized gestures through the action mapper to the interaction layer.
+  useEffect(() => {
+    const unsubscribe = gestureActionMapper.subscribe((event) => {
+      useInteractionStore.getState().applyAction(event);
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (!hasPermission) {
@@ -88,6 +102,8 @@ export function TouchlessCameraScreen() {
   useEffect(
     () => () => {
       setHandDetection(null);
+      useMotionStore.getState().reset();
+      gestureActionMapper.reset();
     },
     [setHandDetection],
   );
@@ -96,6 +112,8 @@ export function TouchlessCameraScreen() {
     setCameraEnabled(!cameraEnabled);
     if (cameraEnabled) {
       setHandDetection(null);
+      useMotionStore.getState().reset();
+      gestureActionMapper.reset();
     }
   }, [cameraEnabled, setCameraEnabled, setHandDetection]);
 
@@ -183,6 +201,8 @@ export function TouchlessCameraScreen() {
             <Text style={styles.toggleButtonText}>{cameraEnabled ? 'Pause' : 'Resume'}</Text>
           </Pressable>
         </View>
+
+        <MotionDebugPanel />
       </SafeAreaView>
 
       {!cameraEnabled && (

@@ -43,9 +43,16 @@ export const useMotionStore = create<MotionStoreState>((set, get) => ({
   ingest: (update) => {
     const state = get();
     const now = update.snapshot.timestamp || Date.now();
-    const shouldForce =
-      update.emittedGesture !== null || !update.snapshot.handPresent;
+    const wasPresent = state.snapshot.handPresent;
+    const isPresent = update.snapshot.handPresent;
+    const presenceChanged = wasPresent !== isPresent;
 
+    // No hand and nothing new: nothing to publish.
+    if (!isPresent && !presenceChanged && update.emittedGesture === null) {
+      return;
+    }
+
+    const shouldForce = update.emittedGesture !== null || presenceChanged;
     if (!shouldForce && now - state.lastPublishAt < MOTION_UI_REFRESH_MS) {
       return;
     }
