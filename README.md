@@ -1,229 +1,347 @@
-# TOUCHLESS (Day 3) — Dynamic Motion Gesture Engine
+# TOUCHLESS 🤚
 
-Expo / React Native prototype that uses the **front camera + on-device MediaPipe
-Hand Landmarker** to track one hand, smooth its 21 landmarks, recognize static
-poses **and dynamic hand motion (swipes, hold)**, map gestures to in-app actions,
-and render everything over a live camera preview.
+### Touch-Free Interaction Powered by Hand Gestures
 
-All processing is local. No frames are uploaded and there is no mock landmark
-data — gestures are computed from the real detected landmarks.
+TOUCHLESS is a mobile application that enables touchless interaction through real-time hand gesture recognition using the device's front camera.
 
-## What this Day 3 build adds
+Built with **Expo, React Native, TypeScript, MediaPipe, VisionCamera, and Shopify Skia**, the application detects hand landmarks directly on the device, interprets hand poses and movements, and visualizes hand tracking through a live camera overlay.
 
-- **Motion tracking engine** — bounded rolling history of the smoothed palm
-  center; normalized velocity, distance, direction, duration and consistency.
-- **Dynamic gesture recognition** — Swipe Left / Right / Up / Down and Hold
-  Still, plus an optional (off by default) Push Forward using depth.
-- **Temporal motion stabilizer** — one-shot recognition, dead-zone for
-  accidental motion, latch + cooldown so one physical swipe fires once.
-- **Gesture → action mapping layer** — recognition is decoupled from execution
-  via typed events and a subscribable mapper.
-- **In-app interaction target** — swipes/pinches/palms drive a demonstrative
-  item carousel, scroll offset, select and hover state (no OS-level control).
-- **Upgraded live HUD** — static gesture, motion state, direction, velocity,
-  swipe progress bar, last dynamic gesture and cooldown.
-- **Collapsible Motion Debug panel** — live readouts and typed controls for
-  velocity/distance thresholds, cooldown, sensitivity and hold time.
-- Throttled motion UI updates, bounded history, graceful tracking-loss handling.
+The goal is to create a natural, responsive, and privacy-focused interaction experience where users can control application interfaces using hand gestures without physically touching the screen.
 
-Everything from Day 1 and Day 2 is preserved: real MediaPipe detection, One Euro
-smoothing, static gesture recognition + stabilizer, Skia skeleton overlay,
-Zustand state, camera lifecycle and honest platform reporting.
+---
 
-## Static gestures (Day 2, preserved)
+## ✨ Features
 
-Open Palm · Fist · Pinch · Point · Victory — recognized from smoothed landmarks
-and debounced over 3 consistent frames.
+- **Real-Time Hand Tracking** — Detects 21 hand landmarks using MediaPipe Hand Landmarker.
+- **On-Device Processing** — Hand landmark detection runs locally without uploading camera frames to a server.
+- **Live Camera Preview** — Uses the front-facing camera for continuous hand tracking.
+- **Hand Skeleton Visualization** — Renders a real-time hand skeleton overlay using Shopify Skia.
+- **Gesture Recognition** — Recognizes common static hand gestures.
+- **Motion Gesture Detection** — Supports the development of directional swipe and dynamic movement recognition.
+- **Landmark Smoothing** — Uses One Euro filtering to reduce tracking jitter while maintaining responsiveness.
+- **Gesture Stabilization** — Prevents rapid gesture changes through temporal consistency filtering.
+- **Gesture-Based Actions** — Provides an extensible architecture for mapping recognized gestures to application actions.
+- **Performance HUD** — Displays camera, tracking, processing, gesture, FPS, and latency information.
+- **Developer Debug Panel** — Provides tracking and gesture diagnostics for debugging and sensitivity tuning.
+- **Camera Lifecycle Management** — Handles camera permissions, pause/resume, and app foreground/background transitions.
+- **Platform Awareness** — Reports platform limitations honestly instead of displaying simulated tracking results.
 
-## Dynamic gestures (Day 3)
+---
 
-| Gesture | Detection | Default action |
-| --- | --- | --- |
-| Swipe Left | dominant horizontal motion, left | Previous item |
-| Swipe Right | dominant horizontal motion, right | Next item |
-| Swipe Up | dominant vertical motion, up | Scroll up |
-| Swipe Down | dominant vertical motion, down | Scroll down |
-| Hold Still | speed below threshold for a duration | Toggle hover mode |
-| Pinch (static) | thumb–index distance below ratio | Select / Confirm |
-| Open Palm (static) | held still after a dwell | Pause / Resume interaction |
-| Fist (static) | held still after a dwell | Stop interaction |
-| Push Forward | depth decreases toward camera (optional, off) | Select |
+## 🖐️ Supported Gestures
 
-Static poses only fire after a short still-dwell (`STATIC_ACTION_DWELL_MS`) so an
-open palm used during a swipe does not accidentally toggle actions.
+| Gesture | Description |
+|---|---|
+| Open Palm | Detects an open hand |
+| Fist | Detects a closed hand |
+| Pinch | Detects thumb and index finger proximity |
+| Point | Detects an index finger pointing pose |
+| Victory | Detects a two-finger victory pose |
+| Swipe Left | Detects horizontal movement to the left |
+| Swipe Right | Detects horizontal movement to the right |
+| Swipe Up | Detects upward movement |
+| Swipe Down | Detects downward movement |
+| Hold Still | Detects a relatively stable hand position |
 
-## Motion architecture
+Gesture availability may depend on the current implementation and platform support.
 
-```text
-frame processor (worklet)
-  └─ MediaPipe landmarks ──runOnJS──▶ hand-tracking-pipeline (JS thread)
-        ├─ LandmarkSmoother (One Euro)
-        ├─ GestureStabilizer + recognizeGesture        → static gesture
-        └─ MotionEngine
-              ├─ MotionTracker            → palm velocity / distance / direction
-              ├─ recognizeDynamicGesture  → swipe / hold / push candidate
-              └─ MotionGestureStabilizer  → one-shot + cooldown + latch
-        └─ RecognizedGestureEvent[] ──▶ gestureActionMapper ──▶ interaction store
-```
+---
 
-- **MotionTracker** (`src/services/motionTracker.ts`) — rolling samples, velocity
-  over a short trailing window, displacement from a motion anchor that re-bases
-  at rest, straightness (consistency), bounded history (`maxHistorySamples`).
-- **Dynamic recognizer** (`src/services/dynamicGestureRecognizer.ts`) —
-  stateless classification against configurable thresholds.
-- **Stabilizer** (`src/services/motionGestureStabilizer.ts`) — requires N stable
-  frames, enforces a cooldown, and latches until motion resets so a single swipe
-  cannot retrigger.
-- **MotionEngine** (`src/features/gestures/motion/motion-engine.ts`) — composes
-  the three services and emits `MotionUpdate` per frame.
-- **Action mapper** (`src/features/actions/gestureActionMapper.ts`) — typed
-  gesture→action map, subscribe/dispatch, per-gesture rate limiting, configurable.
-- The frame processor **only runs detection + FPS/latency**; motion math runs on
-  the JS thread inside the existing `runOnJS` bridge, so the worklet stays light.
+## 🛠️ Tech Stack
 
-## Tech stack
+| Technology | Purpose |
+|---|---|
+| Expo SDK 58 | Mobile application development platform |
+| React Native 0.88 | Cross-platform mobile UI |
+| React 19 | Component-based UI architecture |
+| TypeScript | Strict type safety |
+| Expo Router | File-based navigation |
+| VisionCamera | High-performance camera access |
+| worklets-core | Frame processor execution |
+| MediaPipe Hand Landmarker | Real-time hand landmark detection |
+| Shopify Skia | GPU-accelerated hand skeleton rendering |
+| React Native Reanimated | Smooth UI animations |
+| Zustand | Application state management |
 
-- `expo` + `expo-dev-client`, Expo Router (`src/app`)
-- `react-native-vision-camera` + `react-native-worklets-core` frame processors
-- `expo-vision-camera-v4-mediapipe` (native MediaPipe hand landmarker, Android)
-- `@shopify/react-native-skia` overlay, `react-native-reanimated`, `zustand`
-- TypeScript (strict)
+---
 
-## Project structure (Day 3 additions)
+## 🏗️ Architecture
+
+TOUCHLESS follows a modular architecture that separates camera processing, landmark detection, gesture interpretation, rendering, and application state.
 
 ```text
-src/
-  app/                         # Expo Router routes
-  components/
-    hud/                       # status + motion HUD
-    overlay/                   # Skia hand skeleton overlay
-    debug/MotionDebugPanel.tsx # collapsible motion debug panel
-  constants/
-    theme.ts
-    motionConfig.ts            # motion tuning defaults + UI refresh rate
-  features/
-    camera/                    # camera screen + lifecycle/permissions
-    hand-tracking/             # frame processor, smoothing, static gestures, pipeline
-    gestures/motion/           # motion engine composition
-    actions/gestureActionMapper.ts
-  services/
-    hand-tracking-support.ts
-    motionTracker.ts
-    dynamicGestureRecognizer.ts
-    motionGestureStabilizer.ts
-  stores/
-    touchless-store.ts         # camera/hand/gesture/performance
-    motion-store.ts            # throttled motion telemetry + config
-    interaction-store.ts       # in-app action target
-  types/
-    hand-tracking.ts
-    motion.ts
-    actions.ts
-  utils/                       # geometry, gesture labels, hand connections
-scripts/
-  motion-sim.ts                # headless motion-engine sanity check
+Front Camera
+     |
+     v
+VisionCamera Frame Processor
+     |
+     v
+MediaPipe Hand Landmarker
+     |
+     v
+21 Hand Landmarks
+     |
+     v
+Landmark Smoothing
+     |
+     v
+Gesture Recognition Engine
+     |
+     +----------------------+
+     |                      |
+     v                      v
+Static Gesture        Motion Gesture
+Recognition           Recognition
+     |                      |
+     +----------+-----------+
+                |
+                v
+       Gesture Stabilizer
+                |
+                v
+       Gesture Action Mapper
+                |
+                v
+       Touchless Interaction
+                |
+                v
+     Live HUD + Skia Overlay
 ```
 
-## Install
+### Core Components
+
+- **Camera Layer:** Manages camera access, frame processing, and lifecycle events.
+- **Landmark Detection Layer:** Extracts real hand landmark coordinates using MediaPipe.
+- **Smoothing Layer:** Reduces landmark jitter using One Euro filtering.
+- **Gesture Recognition Layer:** Interprets hand poses and motion patterns.
+- **Stabilization Layer:** Prevents unstable gesture classification.
+- **Action Mapping Layer:** Converts recognized gestures into application-level actions.
+- **Rendering Layer:** Visualizes hand landmarks and skeleton connections using Skia.
+- **State Management Layer:** Maintains camera, tracking, gesture, and performance state using Zustand.
+
+---
+
+## 📂 Project Structure
+
+```text
+TOUCHLESS/
+├── src/
+│   ├── app/
+│   │   └── index.tsx
+│   │
+│   ├── components/
+│   │   ├── camera/
+│   │   ├── overlay/
+│   │   └── hud/
+│   │
+│   ├── features/
+│   │   ├── camera/
+│   │   ├── handTracking/
+│   │   ├── gestures/
+│   │   │   ├── static/
+│   │   │   └── motion/
+│   │   └── actions/
+│   │
+│   ├── services/
+│   │   ├── handLandmarker.ts
+│   │   ├── landmarkSmoothing.ts
+│   │   ├── gestureRecognizer.ts
+│   │   ├── motionTracker.ts
+│   │   └── dynamicGestureRecognizer.ts
+│   │
+│   ├── stores/
+│   │   ├── cameraStore.ts
+│   │   └── gestureStore.ts
+│   │
+│   ├── types/
+│   ├── utils/
+│   ├── constants/
+│   └── theme/
+│
+├── assets/
+├── plugins/
+├── app.json
+├── package.json
+├── tsconfig.json
+└── README.md
+```
+
+*The structure represents the intended modular organization; individual filenames may vary as implementation evolves.*
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node.js
+- npm
+- Expo development environment
+- Android device with a front-facing camera
+- Android development tools and SDK
+- Xcode and macOS for iOS native development
+- Physical device recommended for camera and real-time hand tracking
+
+### Installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/YOUR_USERNAME/TOUCHLESS.git
+```
+
+Navigate to the project:
+
+```bash
+cd TOUCHLESS
+```
+
+Install dependencies:
 
 ```bash
 npm install
 ```
 
-The MediaPipe model is included at `assets/models/hand_landmarker.task` (and
-copied to `assets/hand_landmarker.task` for plugin discovery).
+### Android Development
 
-## Run (development build required)
-
-VisionCamera frame processors + the native MediaPipe plugin do **not** work in
-Expo Go.
+Generate or configure the native Android project as required by the existing Expo setup:
 
 ```bash
-# Android (real device recommended)
+npx expo prebuild
+```
+
+Build and run:
+
+```bash
 npx expo run:android
-npx expo start --dev-client
-
-# iOS (camera works; hand-landmarker plugin is Android-only)
-npx expo run:ios --device
-npx expo start --dev-client
 ```
 
-## Quality checks
+Start the Metro development server:
 
 ```bash
-npx tsc --noEmit
-npx expo lint
-npx expo-doctor
-npx tsx scripts/motion-sim.ts   # headless motion-engine checks (no device)
+npx expo start
 ```
 
-`scripts/motion-sim.ts` simulates palm motion and asserts swipe/hold detection,
-jitter rejection, slow-drift rejection and re-arming after rest.
+> TOUCHLESS uses native camera and MediaPipe integrations. A standard Expo Go environment is not sufficient for these native dependencies. Use a compatible development build or native application build.
 
-## How to test on a physical phone
+---
 
-1. Install a dev client (`npx expo run:android`).
-2. Grant camera permission and hold **one hand** in frame with the front camera.
-3. Confirm the skeleton follows your hand and the HUD shows `Hand Tracking`.
-4. **Static poses:** show Open Palm, Fist, Pinch, Point, Victory — the Gesture
-   pill and overlay tint update.
-5. **Swipes:** from a resting hand, swipe left / right / up / down. The `Last`
-   pill and the action strip update once per swipe; the cooldown pill shows the
-   remaining re-arm time.
-6. **Hold still:** keep the hand steady; `Hold Still` fires once and toggles
-   hover mode.
-7. **Cooldown / no duplicates:** perform one fast swipe and keep moving — it
-   should only fire once until the hand settles.
-8. **Tracking loss:** remove your hand mid-swipe — motion resets, no false swipe.
-9. **Camera pause/resume** and **app background/foreground** — tracking stops
-   cleanly and resumes without stale velocity.
-10. Open **MOTION DEBUG** to watch palm/velocity/distance/consistency and tune
-    thresholds live.
+## 📱 Platform Support
 
-## Tuning
+| Platform | Status |
+|---|---|
+| Android | Real hand landmark detection supported |
+| iOS | Native hand landmarker integration pending |
+| Web | Not currently supported |
 
-Defaults live in `src/constants/motionConfig.ts` (see `MotionConfig`):
+Platform availability depends on the native MediaPipe integration and compatible camera/frame processor implementations.
 
-- `minSwipeDistance` (0.16) — normalized travel required for a swipe.
-- `minSwipeSpeed` (0.5/s) — normalized velocity gate (ignores small moves).
-- `minConsistency` (0.55) — net/path straightness required.
-- `cooldownMs` (450) — re-arm delay after a recognized gesture.
-- `holdDurationMs` (700) — stillness required for Hold Still.
-- `sensitivity` (1) — divides the distance/velocity thresholds (>1 = easier).
-- `mirrorX` (true) — matches the mirrored front-camera preview.
-- `enablePushGesture` (false) — optional depth push (z is noisy).
+Unsupported platforms should display an explicit support message rather than simulated tracking data.
 
-All of these are editable at runtime from the Motion Debug panel except mirroring
-and push thresholds, which are in the config constant.
+---
 
-## Gesture → action mapping
+## 🔒 Privacy
 
-`DEFAULT_ACTION_MAPPING` in `src/features/actions/gestureActionMapper.ts`. Remap
-at runtime with `gestureActionMapper.setMapping(gesture, actionId | null)`.
-Actions are applied by `src/stores/interaction-store.ts` to an in-app demo target
-(item index, scroll offset, selection, hover, pause). The app never tries to
-control the OS or other apps.
+TOUCHLESS is designed around privacy-first hand tracking.
 
-## Known limitations (Day 3)
+- Camera frames are processed locally on the device.
+- Hand landmark detection does not require uploading camera frames.
+- No cloud-based image processing is required.
+- The application requests camera permission to enable hand tracking.
+- Camera access can be paused or resumed by the user.
 
-- Hand-landmark detection is **Android-only** with the current plugin; iOS shows
-  the camera preview but reports landmark tracking as unsupported (no fake data).
-- Single-hand tracking (`numHands: 1`).
-- Motion is 2D (x/y) for swipes; depth push is optional and off by default
-  because MediaPipe `z` is noisy and device-dependent.
-- Static pose actions require a short still-dwell; thresholds may need per-device
-  tuning for lighting, camera angle and how much of the hand is visible.
-- Motion sweeps assume the hand stays roughly palm-facing; extreme angles reduce
-  accuracy.
-- `scripts/motion-sim.ts` validates the math headlessly; physical-device runtime
-  verification (real lighting/camera) is still required.
-- Performance depends on device CPU/GPU; lower-end devices may run below 30 FPS.
+---
 
-## Day 4 candidates
+## ⚡ Performance
 
-- Continuous "air scroll" / drag using velocity integration with momentum.
-- Two-hand support (`numHands: 2`) with per-hand gesture + motion state.
-- Circle / rotate / grab-and-drag dynamic gestures.
-- Confidence history graphs and adaptive per-device threshold auto-tuning.
-- Custom Expo module for an iOS MediaPipe hand landmarker frame processor.
-- Persist/remap gestures from a settings screen; haptic + sound feedback.
+The application is designed for responsive real-time interaction.
+
+Performance considerations include:
+
+- Frame processor-based landmark detection
+- Lightweight landmark filtering
+- Efficient gesture calculations
+- Bounded motion history
+- GPU-accelerated skeleton rendering
+- Controlled HUD update frequency
+- Gesture stabilization to minimize false triggers
+
+FPS and processing latency are monitored through the application's performance HUD.
+
+Actual performance depends on the device, camera resolution, and native processing configuration.
+
+---
+
+## 🧪 Development and Testing
+
+Testing focuses on:
+
+- Camera permission handling
+- Real hand landmark detection
+- Landmark tracking stability
+- Static gesture recognition accuracy
+- Dynamic gesture detection
+- False-positive prevention
+- Gesture cooldown behavior
+- Tracking loss and recovery
+- Camera pause/resume
+- App foreground/background transitions
+- Real-time processing performance
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Front camera integration
+- [x] Real-time MediaPipe hand landmark detection
+- [x] 21-point hand tracking
+- [x] One Euro landmark smoothing
+- [x] Static gesture recognition
+- [x] Temporal gesture stabilization
+- [x] Skia hand skeleton overlay
+- [x] Live performance HUD
+- [x] Android platform support guard
+- [ ] Dynamic swipe gesture recognition
+- [ ] Gesture-to-action mapping system
+- [ ] Advanced gesture debugging tools
+- [ ] FPS graph and performance tuning
+- [ ] Two-hand tracking
+- [ ] Native iOS hand landmark detection
+- [ ] Customizable touchless interaction controls
+- [ ] Expanded gesture library
+
+---
+
+## 🎯 Vision
+
+The long-term vision of TOUCHLESS is to transform traditional touch-based mobile interaction into a gesture-driven experience.
+
+By combining real-time computer vision, motion tracking, and responsive UI controls, TOUCHLESS aims to make mobile interaction more intuitive, accessible, and hands-free.
+
+---
+
+## 🤝 Contributing
+
+Contributions, ideas, and improvements are welcome.
+
+If you would like to contribute:
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement your changes.
+4. Test your changes on a supported device.
+5. Submit a pull request.
+
+---
+
+## 📄 License
+
+Choose an appropriate open-source license for the project, such as the MIT License, before publishing the repository.
+
+---
+
+**TOUCHLESS — Interact without touching.** 🤚
+```
+
+---
+
