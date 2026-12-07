@@ -102,10 +102,11 @@ export function HudOverlay({ cameraActive, hasPermission, supportReason }: Props
         ? 'ok'
         : 'default';
 
-  const cooldownLabel = isCoolingDown
-    ? `Cooling ${Math.ceil(cooldownRemainingMs)}ms`
-    : 'Ready';
-  const cooldownTone: Tone = isCoolingDown ? 'warn' : 'ok';
+  const cooldownLabel =
+    isCoolingDown || cooldownRemainingMs > 0
+      ? `Cooling ${Math.ceil(cooldownRemainingMs)}ms`
+      : 'Ready';
+  const cooldownTone: Tone = isCoolingDown || cooldownRemainingMs > 0 ? 'warn' : 'ok';
 
   const lastDynamicLabel = formatDynamicGesture(lastDynamicGesture);
   const lastDynamicTone: Tone = lastDynamicGesture === 'none' ? 'default' : 'info';

@@ -77,7 +77,7 @@ export class MotionGestureStabilizer {
     return {
       emitted,
       cooldownRemainingMs: Math.max(this.cooldownUntil - now, 0),
-      isCoolingDown,
+      isCoolingDown: emitted !== null || isCoolingDown,
     };
   }
 

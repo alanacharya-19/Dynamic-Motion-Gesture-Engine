@@ -1,60 +1,128 @@
-# TOUCHLESS (Day 2) — Gesture + Smoothing Layer
+# TOUCHLESS (Day 3) — Dynamic Motion Gesture Engine
 
-Expo/React Native prototype that uses the **front camera + on-device MediaPipe Hand Landmarker** to detect one hand, smooth its 21 landmarks, recognize a small set of static gestures, and render everything over a live camera preview.
+Expo / React Native prototype that uses the **front camera + on-device MediaPipe
+Hand Landmarker** to track one hand, smooth its 21 landmarks, recognize static
+poses **and dynamic hand motion (swipes, hold)**, map gestures to in-app actions,
+and render everything over a live camera preview.
 
-## What this Day 2 build includes
+All processing is local. No frames are uploaded and there is no mock landmark
+data — gestures are computed from the real detected landmarks.
 
-- Expo development-build app (Expo SDK 58 / RN 0.88 / React 19)
-- Expo Router entry (`src/app`)
-- Front-camera preview with VisionCamera
-- Real frame processor pipeline (no mock landmarks)
-- MediaPipe hand landmark detection (21 points, normalized coordinates)
-- **One Euro landmark smoothing** to remove jitter without adding visible lag
-- **Static gesture recognition**: open palm, fist, pinch, point, victory
-- **Temporal gesture stabilizer** so gestures only change after 3 consistent frames
-- **Gesture-tinted Skia overlay** (fingertips/connections change color per gesture)
-- Zustand store for hand/gesture/telemetry state
-- Premium dark HUD (camera/processing/tracking/gesture/FPS/latency/error)
-- Camera pause/resume + foreground/background handling
-- Local-only processing (no frame upload/network inference)
+## What this Day 3 build adds
+
+- **Motion tracking engine** — bounded rolling history of the smoothed palm
+  center; normalized velocity, distance, direction, duration and consistency.
+- **Dynamic gesture recognition** — Swipe Left / Right / Up / Down and Hold
+  Still, plus an optional (off by default) Push Forward using depth.
+- **Temporal motion stabilizer** — one-shot recognition, dead-zone for
+  accidental motion, latch + cooldown so one physical swipe fires once.
+- **Gesture → action mapping layer** — recognition is decoupled from execution
+  via typed events and a subscribable mapper.
+- **In-app interaction target** — swipes/pinches/palms drive a demonstrative
+  item carousel, scroll offset, select and hover state (no OS-level control).
+- **Upgraded live HUD** — static gesture, motion state, direction, velocity,
+  swipe progress bar, last dynamic gesture and cooldown.
+- **Collapsible Motion Debug panel** — live readouts and typed controls for
+  velocity/distance thresholds, cooldown, sensitivity and hold time.
+- Throttled motion UI updates, bounded history, graceful tracking-loss handling.
+
+Everything from Day 1 and Day 2 is preserved: real MediaPipe detection, One Euro
+smoothing, static gesture recognition + stabilizer, Skia skeleton overlay,
+Zustand state, camera lifecycle and honest platform reporting.
+
+## Static gestures (Day 2, preserved)
+
+Open Palm · Fist · Pinch · Point · Victory — recognized from smoothed landmarks
+and debounced over 3 consistent frames.
+
+## Dynamic gestures (Day 3)
+
+| Gesture | Detection | Default action |
+| --- | --- | --- |
+| Swipe Left | dominant horizontal motion, left | Previous item |
+| Swipe Right | dominant horizontal motion, right | Next item |
+| Swipe Up | dominant vertical motion, up | Scroll up |
+| Swipe Down | dominant vertical motion, down | Scroll down |
+| Hold Still | speed below threshold for a duration | Toggle hover mode |
+| Pinch (static) | thumb–index distance below ratio | Select / Confirm |
+| Open Palm (static) | held still after a dwell | Pause / Resume interaction |
+| Fist (static) | held still after a dwell | Stop interaction |
+| Push Forward | depth decreases toward camera (optional, off) | Select |
+
+Static poses only fire after a short still-dwell (`STATIC_ACTION_DWELL_MS`) so an
+open palm used during a swipe does not accidentally toggle actions.
+
+## Motion architecture
+
+```text
+frame processor (worklet)
+  └─ MediaPipe landmarks ──runOnJS──▶ hand-tracking-pipeline (JS thread)
+        ├─ LandmarkSmoother (One Euro)
+        ├─ GestureStabilizer + recognizeGesture        → static gesture
+        └─ MotionEngine
+              ├─ MotionTracker            → palm velocity / distance / direction
+              ├─ recognizeDynamicGesture  → swipe / hold / push candidate
+              └─ MotionGestureStabilizer  → one-shot + cooldown + latch
+        └─ RecognizedGestureEvent[] ──▶ gestureActionMapper ──▶ interaction store
+```
+
+- **MotionTracker** (`src/services/motionTracker.ts`) — rolling samples, velocity
+  over a short trailing window, displacement from a motion anchor that re-bases
+  at rest, straightness (consistency), bounded history (`maxHistorySamples`).
+- **Dynamic recognizer** (`src/services/dynamicGestureRecognizer.ts`) —
+  stateless classification against configurable thresholds.
+- **Stabilizer** (`src/services/motionGestureStabilizer.ts`) — requires N stable
+  frames, enforces a cooldown, and latches until motion resets so a single swipe
+  cannot retrigger.
+- **MotionEngine** (`src/features/gestures/motion/motion-engine.ts`) — composes
+  the three services and emits `MotionUpdate` per frame.
+- **Action mapper** (`src/features/actions/gestureActionMapper.ts`) — typed
+  gesture→action map, subscribe/dispatch, per-gesture rate limiting, configurable.
+- The frame processor **only runs detection + FPS/latency**; motion math runs on
+  the JS thread inside the existing `runOnJS` bridge, so the worklet stays light.
 
 ## Tech stack
 
-- `expo` + `expo-dev-client`
-- `react-native-vision-camera` (camera + frame processors)
-- `react-native-worklets-core` (worklet runtime for frame processors)
-- `expo-vision-camera-v4-mediapipe` (native MediaPipe hand landmarker plugin)
-- `@shopify/react-native-skia` (overlay rendering)
-- `react-native-reanimated`
-- `zustand`
+- `expo` + `expo-dev-client`, Expo Router (`src/app`)
+- `react-native-vision-camera` + `react-native-worklets-core` frame processors
+- `expo-vision-camera-v4-mediapipe` (native MediaPipe hand landmarker, Android)
+- `@shopify/react-native-skia` overlay, `react-native-reanimated`, `zustand`
 - TypeScript (strict)
 
-## Project structure
+## Project structure (Day 3 additions)
 
 ```text
 src/
-  app/                    # Expo Router routes
+  app/                         # Expo Router routes
   components/
-    hud/                  # status UI overlay
-    overlay/              # Skia hand skeleton overlay
+    hud/                       # status + motion HUD
+    overlay/                   # Skia hand skeleton overlay
+    debug/MotionDebugPanel.tsx # collapsible motion debug panel
+  constants/
+    theme.ts
+    motionConfig.ts            # motion tuning defaults + UI refresh rate
   features/
-    camera/               # camera screen + lifecycle/permissions
-    hand-tracking/        # frame processor, smoothing, gesture recognition, pipeline
-  services/               # platform/support checks
-  stores/                 # Zustand state
-  types/                  # shared types
-  utils/                  # geometry/gesture labels/helpers
-  constants/              # theme/connections
-assets/
-  models/hand_landmarker.task
+    camera/                    # camera screen + lifecycle/permissions
+    hand-tracking/             # frame processor, smoothing, static gestures, pipeline
+    gestures/motion/           # motion engine composition
+    actions/gestureActionMapper.ts
+  services/
+    hand-tracking-support.ts
+    motionTracker.ts
+    dynamicGestureRecognizer.ts
+    motionGestureStabilizer.ts
+  stores/
+    touchless-store.ts         # camera/hand/gesture/performance
+    motion-store.ts            # throttled motion telemetry + config
+    interaction-store.ts       # in-app action target
+  types/
+    hand-tracking.ts
+    motion.ts
+    actions.ts
+  utils/                       # geometry, gesture labels, hand connections
+scripts/
+  motion-sim.ts                # headless motion-engine sanity check
 ```
-
-## Native/setup notes (important)
-
-- **Android:** supported for real hand landmark detection in this build (MediaPipe plugin is Android-native).
-- **iOS:** camera preview/permissions work, but this specific MediaPipe frame-processor package does **not** provide an iOS hand-landmarker implementation. The app reports this honestly in the HUD (no fake landmarks).
-- A **development build** is required (VisionCamera + native frame processor). Expo Go is not sufficient.
-- Camera frames are processed on-device only.
 
 ## Install
 
@@ -62,35 +130,23 @@ assets/
 npm install
 ```
 
-The MediaPipe model file is already included at `assets/models/hand_landmarker.task` (and copied to `assets/hand_landmarker.task` for plugin discovery).
+The MediaPipe model is included at `assets/models/hand_landmarker.task` (and
+copied to `assets/hand_landmarker.task` for plugin discovery).
 
-## Run (development build)
+## Run (development build required)
 
-### Android (real device recommended)
+VisionCamera frame processors + the native MediaPipe plugin do **not** work in
+Expo Go.
 
 ```bash
+# Android (real device recommended)
 npx expo run:android
-```
-
-Then start Metro if needed:
-
-```bash
 npx expo start --dev-client
-```
 
-### iOS (real device required for camera)
-
-```bash
+# iOS (camera works; hand-landmarker plugin is Android-only)
 npx expo run:ios --device
-```
-
-Then:
-
-```bash
 npx expo start --dev-client
 ```
-
-> iOS note: this Day 2 dependency set does not include an iOS MediaPipe hand-landmarker frame processor. You will get camera UI/permissions, but landmark detection is intentionally disabled on iOS by the support guard.
 
 ## Quality checks
 
@@ -98,51 +154,76 @@ npx expo start --dev-client
 npx tsc --noEmit
 npx expo lint
 npx expo-doctor
+npx tsx scripts/motion-sim.ts   # headless motion-engine checks (no device)
 ```
+
+`scripts/motion-sim.ts` simulates palm motion and asserts swipe/hold detection,
+jitter rejection, slow-drift rejection and re-arming after rest.
 
 ## How to test on a physical phone
 
-1. Build and install a dev client on a physical device (`npx expo run:android` or `npx expo run:ios --device`).
-2. Open the app and grant camera permission.
-3. Use the **front camera** and hold one hand in frame.
-4. Confirm:
-   - camera preview is live,
-   - "Hand Tracking/Searching" status changes,
-   - 21 landmark dots + skeleton lines follow your hand smoothly,
-   - the **Gesture** pill updates and the overlay tint changes per gesture,
-   - FPS/latency/status update in the HUD.
-5. Try each static gesture and verify it appears after a brief (~100ms) stabilization delay:
-   - **Open Palm** — all fingers + thumb extended
-   - **Fist** — all fingers curled, thumb folded
-   - **Pinch** — thumb and index tips close together
-   - **Point** — index only
-   - **Victory** — index + middle only
-6. Tap **Pause/Resume** to verify camera enable/disable.
-7. Background/foreground the app to verify camera session handling.
+1. Install a dev client (`npx expo run:android`).
+2. Grant camera permission and hold **one hand** in frame with the front camera.
+3. Confirm the skeleton follows your hand and the HUD shows `Hand Tracking`.
+4. **Static poses:** show Open Palm, Fist, Pinch, Point, Victory — the Gesture
+   pill and overlay tint update.
+5. **Swipes:** from a resting hand, swipe left / right / up / down. The `Last`
+   pill and the action strip update once per swipe; the cooldown pill shows the
+   remaining re-arm time.
+6. **Hold still:** keep the hand steady; `Hold Still` fires once and toggles
+   hover mode.
+7. **Cooldown / no duplicates:** perform one fast swipe and keep moving — it
+   should only fire once until the hand settles.
+8. **Tracking loss:** remove your hand mid-swipe — motion resets, no false swipe.
+9. **Camera pause/resume** and **app background/foreground** — tracking stops
+   cleanly and resumes without stale velocity.
+10. Open **MOTION DEBUG** to watch palm/velocity/distance/consistency and tune
+    thresholds live.
 
-## Gesture tuning
+## Tuning
 
-Gesture thresholds live in `src/features/hand-tracking/gesture-recognition.ts`:
-- `MIN_POINT` (0.5) controls how extended a finger must be to count.
-- The pinch distance ratio (0.32 of hand size) and the `supportsPinch` guard prevent fists from reading as pinches.
-- `STABLE_FRAMES` (3) controls how long a gesture must persist before the HUD/overlay updates.
+Defaults live in `src/constants/motionConfig.ts` (see `MotionConfig`):
 
-Smoothing is tuned in `src/features/hand-tracking/landmark-smoother.ts` via the One Euro `minCutoff`/`beta` values. Raise `beta` for more responsiveness, lower `minCutoff` for less jitter.
+- `minSwipeDistance` (0.16) — normalized travel required for a swipe.
+- `minSwipeSpeed` (0.5/s) — normalized velocity gate (ignores small moves).
+- `minConsistency` (0.55) — net/path straightness required.
+- `cooldownMs` (450) — re-arm delay after a recognized gesture.
+- `holdDurationMs` (700) — stillness required for Hold Still.
+- `sensitivity` (1) — divides the distance/velocity thresholds (>1 = easier).
+- `mirrorX` (true) — matches the mirrored front-camera preview.
+- `enablePushGesture` (false) — optional depth push (z is noisy).
 
-## Known limitations (Day 2)
+All of these are editable at runtime from the Motion Debug panel except mirroring
+and push thresholds, which are in the config constant.
 
-- Hand landmark detection is wired for **Android only** with the current plugin (`expo-vision-camera-v4-mediapipe`).
-- iOS has no real hand-landmark plugin in this dependency set (no simulated fallback).
-- Single-hand tracking only (`numHands: 1`).
-- Gestures are **static-pose heuristics only** — no swipe/dynamic gestures yet.
-- Gesture accuracy varies with camera angle, lighting, and how much of the hand is visible; thresholds may need per-device tuning.
-- Performance depends on device GPU/CPU; lower-end devices may run below 30 FPS.
-- Static checks were run in this environment; no physical-device runtime verification was performed here.
+## Gesture → action mapping
 
-## Day 3 candidates
+`DEFAULT_ACTION_MAPPING` in `src/features/actions/gestureActionMapper.ts`. Remap
+at runtime with `gestureActionMapper.setMapping(gesture, actionId | null)`.
+Actions are applied by `src/stores/interaction-store.ts` to an in-app demo target
+(item index, scroll offset, selection, hover, pause). The app never tries to
+control the OS or other apps.
 
-- Add swipe / motion gestures using palm-center velocity over a time window
-- Add an iOS-native MediaPipe hand landmarker frame processor (or custom Expo module)
-- Add a debug panel: per-finger extension scores, pinch ratio, confidence history
-- Add an FPS graph and adaptive smoothing/perf tuning per device
-- Support two hands (`numHands: 2`) and per-hand gesture state
+## Known limitations (Day 3)
+
+- Hand-landmark detection is **Android-only** with the current plugin; iOS shows
+  the camera preview but reports landmark tracking as unsupported (no fake data).
+- Single-hand tracking (`numHands: 1`).
+- Motion is 2D (x/y) for swipes; depth push is optional and off by default
+  because MediaPipe `z` is noisy and device-dependent.
+- Static pose actions require a short still-dwell; thresholds may need per-device
+  tuning for lighting, camera angle and how much of the hand is visible.
+- Motion sweeps assume the hand stays roughly palm-facing; extreme angles reduce
+  accuracy.
+- `scripts/motion-sim.ts` validates the math headlessly; physical-device runtime
+  verification (real lighting/camera) is still required.
+- Performance depends on device CPU/GPU; lower-end devices may run below 30 FPS.
+
+## Day 4 candidates
+
+- Continuous "air scroll" / drag using velocity integration with momentum.
+- Two-hand support (`numHands: 2`) with per-hand gesture + motion state.
+- Circle / rotate / grab-and-drag dynamic gestures.
+- Confidence history graphs and adaptive per-device threshold auto-tuning.
+- Custom Expo module for an iOS MediaPipe hand landmarker frame processor.
+- Persist/remap gestures from a settings screen; haptic + sound feedback.
